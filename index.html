@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consumo Elétrico no Brasil — Análise de Técnicas de Regressão (FT105)</title>
+  <meta name="description" content="Painel interativo do estudo de previsão do consumo mensal de eletricidade no Brasil (EPE 2004–2026) com Linear, Polinomial e SARIMA. Disciplina de mestrado FT105 — UNICAMP." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Consumo Elétrico no Brasil — Regressão & SARIMA (FT105)" />
+  <meta property="og:description" content="Auditoria completa do artigo, métricas de acurácia, testes estatísticos e comparação com dados reais da EPE pós-2024." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Consumo Elétrico no Brasil — Regressão & SARIMA (FT105)" />
+  <meta name="twitter:description" content="Painel interativo com séries EPE (2004–2026), SARIMA, Polinomial, Linear e auditoria Artigo vs. Código." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M36 8L16 36h14l-2 20 20-28H34z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">⚡</span>
+        <div>
+          <h1>Previsão do Consumo de Eletricidade no Brasil</h1>
+          <p class="subtitle">Análise de Técnicas de Regressão · Mestrado FT105 (UNICAMP)</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-search-modal" class="btn btn-ghost" title="Busca rápida (Ctrl+K)">
+          <span>🔍 Buscar</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+        <button id="btn-copy-link" class="btn btn-ghost" title="Copiar link desta aba">🔗 Copiar link</button>
+        <button id="btn-theme" class="btn btn-ghost" title="Alternar tema claro/escuro">🌙 Tema</button>
+      </div>
+    </div>
+    <nav class="tabs" id="main-tabs" aria-label="Navegação principal">
+      <button class="tab-btn active" data-tab="overview">Visão Geral &amp; Ranking</button>
+      <button class="tab-btn" data-tab="explorer">Explorador de Região</button>
+      <button class="tab-btn" data-tab="accuracy">Acurácia / Avaliação</button>
+      <button class="tab-btn" data-tab="compare">Comparador &amp; Pós-2024</button>
+      <button class="tab-btn" data-tab="simulator">Simulador</button>
+      <button class="tab-btn" data-tab="about">Sobre &amp; Citação</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: VISÃO GERAL & RANKING -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid" id="overview-kpis"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Consumo Mensal — Série Histórica vs. Pós-2024 (EPE)</h2>
+            <span class="badge">MWh</span>
+          </div>
+          <div id="chart-overview-series" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>Ranking de Modelos por Horizonte (<span class="tip" data-tip="Erro Percentual Absoluto Médio: menor é melhor">MAPE %</span>)</h2>
+            <span class="badge">Artigo 2011–2024</span>
+          </div>
+          <div id="chart-overview-mape" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header table-toolbar">
+          <h2>Ranking Consolidado por Região e Modelo</h2>
+          <div class="toolbar-controls">
+            <input type="search" id="ranking-search" class="input" placeholder="Filtrar região ou modelo..." />
+            <select id="ranking-horizon" class="select">
+              <option value="h1">Horizonte h=1 mês</option>
+              <option value="h2">Horizonte h=2 meses</option>
+              <option value="h3">Horizonte h=3 meses</option>
+              <option value="h4">Horizonte h=4 meses</option>
+              <option value="h5">Horizonte h=5 meses</option>
+            </select>
+            <button id="btn-export-ranking" class="btn btn-primary">⬇ Exportar CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="ranking-table">
+            <thead>
+              <tr>
+                <th data-sort="regiao">Região / Sistema</th>
+                <th data-sort="modelo">Modelo</th>
+                <th data-sort="mape">MAPE (%)</th>
+                <th data-sort="rmse">RMSE (MWh)</th>
+                <th data-sort="r2"><span class="tip" data-tip="Coeficiente de determinação: mais próximo de 1 é melhor">R²</span></th>
+                <th data-sort="vies_pct"><span class="tip" data-tip="Viés médio percentual (previsto - real)">Viés (%)</span></th>
+                <th data-sort="dir_padrao">Dir. Padrão (%)</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXPLORADOR DE REGIÃO -->
+    <section id="tab-explorer" class="tab-panel">
+      <div class="card filter-bar">
+        <div class="filter-group">
+          <label for="exp-region">Região / Subsistema</label>
+          <select id="exp-region" class="select"></select>
+        </div>
+        <div class="filter-group">
+          <label for="exp-horizon">Horizonte de Previsão</label>
+          <select id="exp-horizon" class="select">
+            <option value="h1">1 mês à frente (h=1)</option>
+            <option value="h5">5 meses à frente (h=5)</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="exp-model">Modelo em Destaque</label>
+          <select id="exp-model" class="select">
+            <option value="SARIMA">SARIMA (1,1,1)(2,1,1,12)</option>
+            <option value="POLY2">Polinomial Grau 2 (POLY2)</option>
+            <option value="LINEAR">Regressão Linear</option>
+            <option value="POLY3">Polinomial Grau 3 (POLY3)</option>
+            <option value="NAIVE">Repetir Mês Anterior (Naive)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="explorer-kpis"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h2>Real vs. Previsto na Janela de Avaliação</h2></div>
+          <div id="chart-explorer-series" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Resíduos Percentuais ao Longo do Tempo</h2></div>
+          <div id="chart-explorer-residuals" class="chart-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ACURÁCIA / AVALIAÇÃO -->
+    <section id="tab-accuracy" class="tab-panel">
+      <div class="card filter-bar">
+        <div class="filter-group">
+          <label for="acc-region">Região</label>
+          <select id="acc-region" class="select"></select>
+        </div>
+        <div class="filter-group">
+          <label for="acc-horizon">Horizonte</label>
+          <select id="acc-horizon" class="select">
+            <option value="h1">h=1 mês</option>
+            <option value="h2">h=2 meses</option>
+            <option value="h3">h=3 meses</option>
+            <option value="h4">h=4 meses</option>
+            <option value="h5">h=5 meses</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="acc-model">Modelo (Matriz de Confusão)</label>
+          <select id="acc-model" class="select">
+            <option value="SARIMA">SARIMA</option>
+            <option value="POLY2">POLY2</option>
+            <option value="LINEAR">LINEAR</option>
+            <option value="POLY3">POLY3</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Matriz de Confusão Direcional (<span class="tip" data-tip="Alta: consumo previsto/real maior que o mês base; Queda: menor ou igual">Alta vs. Queda</span>)</h2>
+          </div>
+          <div id="chart-confusion" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>Direção Artigo vs. Direção Padrão</h2>
+            <span class="badge">Auditoria</span>
+          </div>
+          <div id="chart-direction-compare" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2>Métricas Direcionais por Classe e Baseline Majoritário</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Modelo</th>
+                <th>Acurácia Padrão</th>
+                <th><span class="tip" data-tip="Média entre sensibilidade de Alta e especificidade de Queda">Acurácia Balanceada</span></th>
+                <th>Baseline Majoritário</th>
+                <th>Precisão (Alta)</th>
+                <th>Recall (Alta)</th>
+                <th>F1 (Alta)</th>
+                <th>Direção Artigo (V8)</th>
+              </tr>
+            </thead>
+            <tbody id="accuracy-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMPARADOR & PÓS-2024 -->
+    <section id="tab-compare" class="tab-panel">
+      <div class="card highlight-card">
+        <div class="card-header">
+          <h2>Comparação Pós-2024: Previsões vs. Dados Reais Mensais da EPE</h2>
+          <span class="badge" id="pos2024-badge">mai/24 – nov/26</span>
+        </div>
+        <p class="muted" id="pos2024-desc"></p>
+        <div class="toolbar-controls" style="margin-bottom: 12px;">
+          <select id="pos2024-mode" class="select">
+            <option value="rolling">Janela Rolante Contínua Pós-2024 (h=1 mês)</option>
+            <option value="puro">Previsão Pura a partir de abr/24 (sem retreino)</option>
+          </select>
+          <button id="btn-export-pos2024" class="btn btn-primary">⬇ Exportar CSV Pós-2024</button>
+        </div>
+        <div id="chart-pos2024" class="chart-box tall"></div>
+        <div class="table-wrap" style="margin-top: 14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Modelo</th>
+                <th>MAPE (%)</th>
+                <th>MAE (MWh)</th>
+                <th>RMSE (MWh)</th>
+                <th>R²</th>
+                <th>Viés (%)</th>
+              </tr>
+            </thead>
+            <tbody id="pos2024-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h2>Degradação do Erro por Horizonte (h=1 a h=5)</h2></div>
+          <div id="chart-horizon-decay" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Testes Estatísticos Pareados vs. SARIMA (h=1)</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Comparação</th>
+                  <th>Δ MAPE (p.p.)</th>
+                  <th><span class="tip" data-tip="Teste não-paramétrico pareado de Wilcoxon">Wilcoxon p</span></th>
+                  <th>Teste t p</th>
+                  <th>Cohen d</th>
+                  <th>Signif. (5%)</th>
+                </tr>
+              </thead>
+              <tbody id="stats-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2>Auditoria: Números do Artigo vs. Reexecução</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Modelo</th>
+                <th>MAPE Artigo (h1 / h5)</th>
+                <th>MAPE Reexecução (h1 / h5)</th>
+                <th>R² Artigo (h1 / h5)</th>
+                <th>R² Reexecução (h1 / h5)</th>
+                <th>Direção Artigo (h1)</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SIMULADOR -->
+    <section id="tab-simulator" class="tab-panel">
+      <div class="card filter-bar">
+        <div class="filter-group">
+          <label for="sim-region">Região</label>
+          <select id="sim-region" class="select"></select>
+        </div>
+        <div class="filter-group">
+          <label for="sim-model">Modelo</label>
+          <select id="sim-model" class="select">
+            <option value="SARIMA">SARIMA</option>
+            <option value="POLY2">POLY2</option>
+            <option value="LINEAR">LINEAR</option>
+            <option value="POLY3">POLY3</option>
+            <option value="NAIVE">NAIVE</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="sim-horizon">Horizonte</label>
+          <select id="sim-horizon" class="select">
+            <option value="h1">1 mês (h=1)</option>
+            <option value="h5">5 meses (h=5)</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="sim-threshold">Limiar de Alerta de Erro (%): <strong id="sim-threshold-val">3.0%</strong></label>
+          <input type="range" id="sim-threshold" min="0.5" max="8.0" step="0.5" value="3.0" />
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="simulator-kpis"></div>
+      <div class="card">
+        <div class="card-header"><h2>Sensibilidade ao Limiar de Erro Operacional</h2></div>
+        <div id="chart-simulator" class="chart-box"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: SOBRE & CITAÇÃO -->
+    <section id="tab-about" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h2>Sobre a Pesquisa</h2></div>
+          <div id="about-meta"></div>
+          <h3 style="margin-top: 16px;">Testes de Estacionariedade (TOTAL BRASIL)</h3>
+          <div id="stationarity-box" class="table-wrap"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>Como Citar</h2>
+            <button id="btn-copy-citation" class="btn btn-primary">📋 Copiar citação</button>
+          </div>
+          <div class="cite-tabs">
+            <button class="cite-btn active" data-cite="abnt">ABNT</button>
+            <button class="cite-btn" data-cite="sbc">SBC</button>
+            <button class="cite-btn" data-cite="apa">APA</button>
+            <button class="cite-btn" data-cite="bibtex">BibTeX</button>
+          </div>
+          <pre id="citation-text" class="code-box"></pre>
+          <h3 style="margin-top: 16px;">Status da Coleta EPE</h3>
+          <div id="collection-status"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2>Divergências Identificadas (Artigo vs. Implementação)</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Texto do Artigo</th>
+                <th>Código / Notebook V8</th>
+                <th>Impacto</th>
+              </tr>
+            </thead>
+            <tbody id="divergences-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Busca Rápida Ctrl+K -->
+  <div id="search-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="search-modal-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="search-modal-title">Busca Rápida</h3>
+        <button id="btn-close-modal" class="btn btn-ghost">✕</button>
+      </div>
+      <input type="search" id="quick-search-input" class="input" placeholder="Digite aba, região ou modelo..." />
+      <ul id="quick-search-results" class="search-results"></ul>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <span>Disciplina de Mestrado FT105 — Faculdade de Tecnologia, UNICAMP · Dados oficiais: EPE</span>
+    <span id="toast" class="toast hidden"></span>
+  </footer>
+
+  <script src="data/dashboard_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
